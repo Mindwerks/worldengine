@@ -865,6 +865,8 @@ def main():
             usage(error="Specify the size of the new world with --rescale-to")
         world = load_world(args.FILE)
         new_name = args.world_name or f"{name_without_directories(world)}_rescaled"
+        if is_output_file(args.FILE, args.output_dir, new_name):
+            usage(error="The world would be overwritten, choose another world name or output directory")
         try:
             rescaled = rescale_world(world, new_name, *args.rescale_to, subset=args.rescale_subset)
         except ValueError as e:

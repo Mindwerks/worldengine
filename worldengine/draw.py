@@ -548,12 +548,12 @@ def draw_precipitation(world, target, black_and_white=False):
     height = world.height
 
     if black_and_white:
-        low = world.precipitation["data"].min()
-        high = world.precipitation["data"].max()
+        low = world.precipitation.min()
+        high = world.precipitation.max()
         floor = 0
         ceiling = 255  # could be changed into 16 Bit grayscale easily
 
-        colors = numpy.interp(world.precipitation["data"], [low, high], [floor, ceiling])
+        colors = numpy.interp(world.precipitation, [low, high], [floor, ceiling])
         colors = numpy.rint(colors).astype(dtype=numpy.int32)  # proper rounding
         for y in range(height):
             for x in range(width):
@@ -603,7 +603,7 @@ def draw_temperature_levels(world, target, black_and_white=False):
         floor = 0
         ceiling = 255  # could be changed into 16 Bit grayscale easily
 
-        colors = numpy.interp(world.temperature["data"], [low, high], [floor, ceiling])
+        colors = numpy.interp(world.temperature, [low, high], [floor, ceiling])
         colors = numpy.rint(colors).astype(dtype=numpy.int32)  # proper rounding
         for y in range(height):
             for x in range(width):
