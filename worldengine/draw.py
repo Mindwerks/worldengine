@@ -547,7 +547,7 @@ def draw_precipitation(world, target, black_and_white=False):
     width = world.width
     height = world.height
 
-    if black_and_white:
+    if black_and_white or not world.has_humidity():
         low = world.precipitation.min()
         high = world.precipitation.max()
         floor = 0

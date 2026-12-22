@@ -158,6 +158,13 @@ class TestDraw(TestBase):
         draw_precipitation(w, target)
         self._assert_img_equal("precipitation_28070", target)
 
+    def test_draw_precipitation_before_humidity_is_simulated(self):
+        w = World.open_protobuf("%s/seed_28070.world" % self.tests_data_dir)
+        del w.layers["humidity"]
+        target = PNGWriter.rgba_from_dimensions(w.width, w.height)
+        draw_precipitation(w, target)
+        self.assertEqual((0, 255), (target.array[:, :, 0].min(), target.array[:, :, 0].max()))
+
     def test_draw_world(self):
         w = World.open_protobuf("%s/seed_28070.world" % self.tests_data_dir)
         target = PNGWriter.rgba_from_dimensions(w.width, w.height)
