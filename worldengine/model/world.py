@@ -227,6 +227,10 @@ class World:
         p_world.generationData.n_plates = self.n_plates
         p_world.generationData.ocean_level = self.ocean_level
         p_world.generationData.step = self.step.name
+        p_world.generationData.gamma_curve = self.gamma_curve
+        p_world.generationData.curve_offset = self.curve_offset
+        p_world.generationData.temps.extend(self.temps)
+        p_world.generationData.humids.extend(self.humids)
 
         # Elevation
         self._to_protobuf_matrix(self.layers["elevation"].data, p_world.heightMapData)
@@ -288,6 +292,15 @@ class World:
 
     @classmethod
     def _from_protobuf_world(cls, p_world):
+        generation_data = p_world.generationData
+        params_absent_in_older_files = {}
+        for field in ("gamma_curve", "curve_offset"):
+            if generation_data.HasField(field):
+                params_absent_in_older_files[field] = getattr(generation_data, field)
+        for field in ("temps", "humids"):
+            if getattr(generation_data, field):
+                params_absent_in_older_files[field] = list(getattr(generation_data, field))
+
         w = World(
             p_world.name,
             Size(p_world.width, p_world.height),
@@ -297,6 +310,7 @@ class World:
                 p_world.generationData.ocean_level,
                 Step.get_by_name(p_world.generationData.step),
             ),
+            **params_absent_in_older_files,
         )
 
         # Elevation

@@ -1,3 +1,10 @@
+Unreleased
+
+* The --ocean_level option now works (#114, #241).
+* Worlds saved in HDF5 format can now be loaded from the command line (#206).
+* Gamma, temperature and humidity settings are now saved with the world (#174).
+* Fixed a crash on startup with protobuf older than 6.33.1.
+
 Version 0.21
 
 * Dropped support for Python 3.9 and 3.10, Python 3.11 or newer is now required.

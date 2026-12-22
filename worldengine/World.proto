@@ -46,6 +46,10 @@ message World {
         optional int32 n_plates      = 2;
         optional float ocean_level   = 3;
         optional string step         = 4;
+        optional double gamma_curve  = 5;
+        optional double curve_offset = 6;
+        repeated double temps        = 7;
+        repeated double humids       = 8;
     }
 
     // these two fields have been introduced in Worldengine 0.18.0

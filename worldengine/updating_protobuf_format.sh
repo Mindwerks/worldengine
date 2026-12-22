@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Script to regenerate Python protobuf code from World.proto
-# Requires: protoc >= 3.19.0
+# Requires: protoc 3.21, newer versions generate code that raises the minimum protobuf version from pyproject.toml
 
 set -e
 

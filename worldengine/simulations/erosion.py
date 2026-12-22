@@ -374,7 +374,7 @@ class ErosionSimulation:
                     newElevation = world.layers["elevation"].data[y, x] + (diff * curve)
                     if newElevation <= world.layers["elevation"].data[ry, rx]:
                         print("newElevation is <= than river, fix me...")
-                        newElevation = world.layers["elevation"].data[r, x]
+                        newElevation = world.layers["elevation"].data[ry, rx]
                     world.layers["elevation"].data[y, x] = newElevation
         return
 
