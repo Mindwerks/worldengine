@@ -103,9 +103,6 @@ ignore = [
     "UP031", # Use format specifiers (too many legacy % formats to change at once)
 ]
 
-[tool.ruff.lint.per-file-ignores]
-"setup.py" = ["F821"]  # __version__ defined via exec()
-
 [dependency-groups]
 dev = [
     # Include hdf5 for testing

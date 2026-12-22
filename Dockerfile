@@ -16,7 +16,7 @@ COPY . /app/
 
 # Install worldengine with dependencies
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
-    pip install --no-cache-dir -e ".[hdf5,dev]"
+    pip install --no-cache-dir -e ".[hdf5]"
 
 # Default command
 CMD ["worldengine", "--help"]
