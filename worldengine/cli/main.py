@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from argparse import ArgumentParser
 
@@ -264,6 +265,11 @@ def load_world(world_filename):
             raise Exception("Unable to load the worldfile as protobuf file")
     else:
         raise Exception("The given worldfile does not seem to be a protobuf or HDF5 file")
+
+
+def name_without_directories(world):
+    """A world file can come from someone else, its name must not decide in which directory we write"""
+    return re.split(r"[\\/:]", world.name)[-1]
 
 
 def print_world_info(world):
@@ -743,7 +749,7 @@ def main():
         print_verbose(" * world loaded")
 
         if not args.generated_file:
-            args.generated_file = f"ancient_map_{world.name}.png"
+            args.generated_file = f"ancient_map_{name_without_directories(world)}.png"
         operation_ancient_map(
             world,
             args.generated_file,
@@ -767,7 +773,7 @@ def main():
             args.export_dimensions,
             args.export_normalize,
             args.export_subset,
-            path=f"{args.output_dir}/{world.name}_elevation",
+            path=f"{args.output_dir}/{name_without_directories(world)}_elevation",
         )
     else:
         raise Exception(f"Unknown operation: valid operations are {OPERATIONS}")
