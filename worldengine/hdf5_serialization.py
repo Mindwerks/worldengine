@@ -135,7 +135,7 @@ def load_world_to_hdf5(filename):
 
     w = World(
         f["general/name"][()].decode() if isinstance(f["general/name"][()], bytes) else f["general/name"][()],
-        Size(f["general/width"][()], f["general/height"][()]),
+        Size(int(f["general/width"][()]), int(f["general/height"][()])),
         f["generation_params/seed"][()],
         GenerationParameters(
             f["generation_params/n_plates"][()],

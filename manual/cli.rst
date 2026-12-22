@@ -3,7 +3,9 @@ Command line interface
 
 Using the command line you can issue one single command and let WorldEngine generate a world for you.
 
-   worldengine [options] [world|plates|ancient_map|info|export]
+   worldengine [options] [world|plates|ancient_map|info|export] [FILE]
+
+FILE is the world to use and is only needed for info and export, for example ``worldengine export my.world``.
 
 
 General options
@@ -106,3 +108,5 @@ Export options
 +-----------+----------------------------+--------------------------------------------------------------------------------------------------------------------------------+
 |           | --export-subset X Y W H    | Export only the part of the map that starts at X Y and is W wide and H high, e.g. 0 0 128 128                                  |
 +-----------+----------------------------+--------------------------------------------------------------------------------------------------------------------------------+
+
+The elevation is converted to the export datatype before it is normalized. Use ``--export-datatype float32`` together with ``--export-normalize`` to keep the detail.

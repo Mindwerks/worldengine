@@ -352,9 +352,10 @@ def draw_simple_elevation(world, sea_level, target):
     else:
         c = ((e - min_elev_land) / elev_delta_land) + 1
 
+    normalized_sea_level = None if sea_level is None else 1.0
     for y in range(world.height):
         for x in range(world.width):
-            r, g, b = elevation_color(c[y, x], sea_level)
+            r, g, b = elevation_color(c[y, x], normalized_sea_level)
             target.set_pixel(x, y, (int(r * 255), int(g * 255), int(b * 255), 255))
 
 
