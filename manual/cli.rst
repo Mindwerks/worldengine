@@ -3,9 +3,9 @@ Command line interface
 
 Using the command line you can issue one single command and let WorldEngine generate a world for you.
 
-   worldengine [options] [world|plates|ancient_map|info|export] [FILE]
+   worldengine [options] [world|plates|ancient_map|info|export|rescale] [FILE]
 
-FILE is the world to use and is only needed for info and export, for example ``worldengine export my.world``.
+FILE is the world to use and is only needed for info, export and rescale, for example ``worldengine export my.world``.
 
 
 General options
@@ -116,3 +116,18 @@ Export options
 The elevation is converted to the export datatype before it is normalized. To keep the detail, use ``--export-format GTiff --export-datatype float32`` together with ``--export-normalize``; PNG can't store float32.
 
 All formats except STL need GDAL. STL is a 3D model for printing, in which the sea is flat; the other export options don't apply to it.
+
+Rescale options
+~~~~~~~~~~~~~~~
+
+Saves a resized copy of a world, for example to zoom in on a part of it::
+
+   worldengine rescale my.world --rescale-subset 100 50 64 64 --rescale-to 1024 1024
+
++-----------+----------------------------+------------------------------------------------------------------------------------------------------+
+| Short     | Long                       | Description                                                                                          |
++===========+============================+======================================================================================================+
+|           | --rescale-to W H           | Width and height of the new world                                                                    |
++-----------+----------------------------+------------------------------------------------------------------------------------------------------+
+|           | --rescale-subset X Y W H   | Use only the part that starts at X Y and is W wide and H high                                        |
++-----------+----------------------------+------------------------------------------------------------------------------------------------------+
