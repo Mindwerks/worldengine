@@ -1,8 +1,5 @@
-import time
-
 import numpy
 
-from worldengine.common import get_verbose
 from worldengine.simplex import snoise2
 from worldengine.simulations.basic import find_threshold_f
 
@@ -13,8 +10,6 @@ class PrecipitationSimulation:
         return not world.has_precipitations()
 
     def execute(self, world, seed):
-        if get_verbose():
-            start_time = time.time()
         pre_calculated = self._calculate(seed, world)
         ocean = world.layers["ocean"].data
         ths = [
@@ -23,9 +18,6 @@ class PrecipitationSimulation:
             ("hig", None),
         ]
         world.precipitation = (pre_calculated, ths)
-        if get_verbose():
-            elapsed_time = time.time() - start_time
-            print(f"...precipitations calculated. Elapsed time {elapsed_time:f}  seconds.")
 
     @staticmethod
     def _calculate(seed, world):

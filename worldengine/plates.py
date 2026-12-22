@@ -103,6 +103,7 @@ def world_gen(
     curve_offset=0.2,
     fade_borders=True,
     verbose=get_verbose(),
+    noise_level=1.0,
 ):
     if verbose:
         start_time = time.time()
@@ -123,7 +124,7 @@ def world_gen(
     if verbose:
         start_time = time.time()
     add_noise_to_elevation(
-        world, numpy.random.randint(0, 4096)
+        world, numpy.random.randint(0, 4096), noise_level
     )  # uses the global RNG; this is the very first call to said RNG - should that change, this needs to be taken care of
     if verbose:
         elapsed_time = time.time() - start_time

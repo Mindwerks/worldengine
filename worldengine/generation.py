@@ -1,6 +1,6 @@
 import numpy
 
-from worldengine.common import anti_alias, get_verbose
+from worldengine.common import anti_alias, get_verbose, print_elapsed_time_if_verbose
 from worldengine.model.world import Step
 from worldengine.simplex import snoise2
 from worldengine.simulations.basic import find_threshold_f
@@ -65,13 +65,13 @@ def place_oceans_at_map_borders(world):
             place_ocean(world.width - i - 1, y, i)
 
 
-def add_noise_to_elevation(world, seed):
+def add_noise_to_elevation(world, seed, noise_level=1.0):
     octaves = 8
     freq = 16.0 * octaves
     x = numpy.arange(world.width)
     y = numpy.arange(world.height).reshape(-1, 1)
     n = snoise2(x / freq * 2, y / freq * 2, octaves, base=seed)
-    world.layers["elevation"].data += n
+    world.layers["elevation"].data += n * numpy.float32(noise_level)
 
 
 def fill_ocean(elevation, sea_level):  # TODO: Make more use of numpy?
@@ -232,25 +232,27 @@ def generate_world(w, step):
         "": sub_seeds[99],
     }
 
-    TemperatureSimulation().execute(w, seed_dict["TemperatureSimulation"])
-    # Precipitation with thresholds
-    PrecipitationSimulation().execute(w, seed_dict["PrecipitationSimulation"])
+    def simulate(simulation):
+        simulation_name = type(simulation).__name__
+        with print_elapsed_time_if_verbose(simulation_name.removesuffix("Simulation").lower()):
+            return simulation.execute(w, seed_dict[simulation_name])
+
+    simulate(TemperatureSimulation())
+    simulate(PrecipitationSimulation())
 
     if not step.include_erosion:
         return w
-    ErosionSimulation().execute(w, seed_dict["ErosionSimulation"])  # seed not currently used
-    if get_verbose():
-        print("...erosion calculated")
+    simulate(ErosionSimulation())  # seed not currently used
 
-    WatermapSimulation().execute(w, seed_dict["WatermapSimulation"])  # seed not currently used
+    simulate(WatermapSimulation())  # seed not currently used
 
     # FIXME: create setters
-    IrrigationSimulation().execute(w, seed_dict["IrrigationSimulation"])  # seed not currently used
-    HumiditySimulation().execute(w, seed_dict["HumiditySimulation"])  # seed not currently used
+    simulate(IrrigationSimulation())  # seed not currently used
+    simulate(HumiditySimulation())  # seed not currently used
 
-    PermeabilitySimulation().execute(w, seed_dict["PermeabilitySimulation"])
+    simulate(PermeabilitySimulation())
 
-    cm, biome_cm = BiomeSimulation().execute(w, seed_dict["BiomeSimulation"])  # seed not currently used
+    cm, biome_cm = simulate(BiomeSimulation())  # seed not currently used
     for cl in cm:
         count = cm[cl]
         if get_verbose():
@@ -265,6 +267,6 @@ def generate_world(w, step):
         if get_verbose():
             print(" %30s = %7i" % (str(cl), count))
 
-    IcecapSimulation().execute(w, seed_dict["IcecapSimulation"])  # makes use of temperature-map
+    simulate(IcecapSimulation())  # makes use of temperature-map
 
     return w

@@ -52,6 +52,8 @@ Options valid only for generate
 +-----------+----------------------------+------------------------------------------------------------------------------------------------------------------------------------------------+
 |           | --ocean_level=N            | Elevation cut off for sea level [default = 1.0]                                                                                                |
 +-----------+----------------------------+------------------------------------------------------------------------------------------------------------------------------------------------+
+|           | --noise-level=N            | Strength of the noise added to the elevation, 0 for none [default = 1.0]                                                                       |
++-----------+----------------------------+------------------------------------------------------------------------------------------------------------------------------------------------+
 |           | --temps #/#/#/#/#/#        | Specify the quantiles used to identify the temperature levels. It should contains values in [0,1]. [default = .126/.235/.406/.561/.634/.876]   |
 +-----------+----------------------------+------------------------------------------------------------------------------------------------------------------------------------------------+
 |           | --humidity #/#/#/#/#/#/#   | Specify the quantiles used to identify the humidity levels. It should contains values in [0,1]. [default = .059/.222/.493/.764/.927/.986/.998] |
@@ -110,3 +112,5 @@ Export options
 +-----------+----------------------------+--------------------------------------------------------------------------------------------------------------------------------+
 
 The elevation is converted to the export datatype before it is normalized. To keep the detail, use ``--export-format GTiff --export-datatype float32`` together with ``--export-normalize``; PNG can't store float32.
+
+All formats except STL need GDAL. STL is a 3D model for printing, in which the sea is flat; the other export options don't apply to it.
