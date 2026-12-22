@@ -273,15 +273,15 @@ class PNGReader:
     def __init__(self, filename):
         self.filename = filename
 
-        reader = png.Reader(filename=filename)
-        # returns (width, height, pixels, meta), pixels as 'boxed row, flat pixel'
-        pngdata = reader.asDirect()
+        with open(filename, "rb") as f:
+            # returns (width, height, pixels, meta), pixels as 'boxed row, flat pixel'
+            pngdata = png.Reader(file=f).asDirect()
 
-        self.width = pngdata[0]
-        self.height = pngdata[1]
+            self.width = pngdata[0]
+            self.height = pngdata[1]
 
-        # creates a 2-dimensional array (flat pixels)
-        self.array = numpy.vstack(tuple(map(numpy.uint16, pngdata[2])))
+            # creates a 2-dimensional array (flat pixels); the rows are read lazily from the file
+            self.array = numpy.vstack(tuple(map(numpy.uint16, pngdata[2])))
 
         if pngdata[3]["planes"] > 1:  # 'unflatten' the pixels
             # height, width, depth (-1 = automatic)

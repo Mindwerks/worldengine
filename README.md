@@ -2,7 +2,7 @@ WorldEngine - a world generator
 =========================
 
 [![CI](https://github.com/Mindwerks/worldengine/actions/workflows/ci.yml/badge.svg)](https://github.com/Mindwerks/worldengine/actions/workflows/ci.yml)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
 _The current stable version is 0.20.0_
 
@@ -54,7 +54,7 @@ An experimental (and limited!) GUI is available as a separate project: [https://
 Install
 =======
 
-**Python 3.9+ required**. WorldEngine supports Python 3.9 through 3.14.
+**Python 3.11+ required**. WorldEngine supports Python 3.11 through 3.14.
 
 ### Using Docker
 
@@ -169,7 +169,7 @@ worldengine -s 4 -n an_example -q 25 -x 2048 -y 2048
 Produce this output
 
 ```
-Worldengine - a world generator (v. 0.19.0)
+Worldengine - a world generator (v. 0.20.0)
 -----------------------
  operation            : world generation
  seed                 : 4
@@ -220,7 +220,7 @@ The world generation algorithm goes through different phases:
 Development
 ===========
 
-**Python 3.9-3.14 supported**. Using the provided setup script or virtualenv you can create a sandbox in which to develop.
+**Python 3.11-3.14 supported**. Using the provided setup script or virtualenv you can create a sandbox in which to develop. Building the manual requires Python 3.13+.
 
 ## Quick Setup with uv (Fast!)
 
