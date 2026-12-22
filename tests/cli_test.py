@@ -7,7 +7,7 @@ import pytest
 
 from tests.draw_test import TestBase
 from worldengine import __main__
-from worldengine.cli.main import load_world, main
+from worldengine.cli.main import load_world, main, name_without_directories
 from worldengine.hdf5_serialization import save_world_to_hdf5
 
 
@@ -69,6 +69,12 @@ class TestCLI(TestBase):
             raise e
         # TODO: fill in the rest of the options and their possibilities
         sys.argv = backup_argv
+
+    def test_world_name_cannot_choose_output_directory(self):
+        world = load_world(self.world)
+        for name in ("world", "../world", "/tmp/world", "..\\world", "C:world"):
+            world.name = name
+            self.assertEqual("world", name_without_directories(world))
 
     def test_load_world_detects_format(self):
         world = load_world(self.world)
