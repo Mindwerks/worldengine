@@ -18,6 +18,16 @@ class TestGeneration(TestBase):
         # Very stupid test that just verify nothing explode badly
         world_gen("Dummy", 32, 16, 1, step=Step.get_by_name("full"))
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="PyPlatec has known issues on Windows")
+    def test_higher_ocean_level_means_more_ocean(self):
+        def ocean_share(ocean_level):
+            numpy.random.seed(7)
+            w = world_gen("Dummy", 64, 64, 7, ocean_level=ocean_level, step=Step.get_by_name("plates"))
+            self.assertEqual(ocean_level, w.sea_level())
+            return w.layers["ocean"].data.mean()
+
+        self.assertLess(ocean_share(0.5), ocean_share(4.0))
+
     @staticmethod
     def _mean_elevation_at_borders(world):
         borders_total_elevation = 0.0

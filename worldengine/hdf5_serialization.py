@@ -105,6 +105,10 @@ def save_world_to_hdf5(world, filename):
     generation_params_grp["n_plates"] = world.n_plates
     generation_params_grp["ocean_level"] = world.ocean_level
     generation_params_grp["step"] = world.step.name
+    generation_params_grp["gamma_curve"] = world.gamma_curve
+    generation_params_grp["curve_offset"] = world.curve_offset
+    generation_params_grp["temps"] = world.temps
+    generation_params_grp["humids"] = world.humids
 
     f.close()
 
@@ -123,6 +127,12 @@ def _from_hdf5_matrix_with_quantiles(p_matrix):
 def load_world_to_hdf5(filename):
     f = h5py.File(filename, libver="latest", mode="r")
 
+    params_absent_in_older_files = {
+        name: f["generation_params"][name][()].tolist()
+        for name in ("gamma_curve", "curve_offset", "temps", "humids")
+        if name in f["generation_params"]
+    }
+
     w = World(
         f["general/name"][()].decode() if isinstance(f["general/name"][()], bytes) else f["general/name"][()],
         Size(f["general/width"][()], f["general/height"][()]),
@@ -136,6 +146,7 @@ def load_world_to_hdf5(filename):
                 else f["generation_params/step"][()]
             ),
         ),
+        **params_absent_in_older_files,
     )
 
     # Elevation

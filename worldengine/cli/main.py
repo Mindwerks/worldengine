@@ -26,7 +26,7 @@ from worldengine.step import Step
 from worldengine.version import __version__
 
 try:
-    from worldengine.hdf5_serialization import save_world_to_hdf5
+    from worldengine.hdf5_serialization import load_world_to_hdf5, save_world_to_hdf5
 
     HDF5_AVAILABLE = True
 except ImportError:
@@ -37,6 +37,7 @@ VERSION = __version__
 OPERATIONS = "world|plates|ancient_map|info|export"
 SEA_COLORS = "blue|brown"
 STEPS = "plates|precipitations|full"
+HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
 
 
 def generate_world(
@@ -244,7 +245,17 @@ def __seems_protobuf_worldfile__(world_filename):
     return worldengine_tag == World.worldengine_tag()
 
 
+def __seems_hdf5_worldfile__(world_filename):
+    with open(world_filename, "rb") as f:
+        return f.read(len(HDF5_SIGNATURE)) == HDF5_SIGNATURE
+
+
 def load_world(world_filename):
+    if __seems_hdf5_worldfile__(world_filename):
+        if not HDF5_AVAILABLE:
+            raise Exception("Loading HDF5 worlds requires h5py, install it with: pip install worldengine[hdf5]")
+        return load_world_to_hdf5(world_filename)
+
     pb = __seems_protobuf_worldfile__(world_filename)
     if pb:
         try:
@@ -252,7 +263,7 @@ def load_world(world_filename):
         except Exception:
             raise Exception("Unable to load the worldfile as protobuf file")
     else:
-        raise Exception("The given worldfile does not seem to be a protobuf file")
+        raise Exception("The given worldfile does not seem to be a protobuf or HDF5 file")
 
 
 def print_world_info(world):
@@ -517,7 +528,7 @@ def main():
         "--export-subset",
         dest="export_subset",
         type=int,
-        help="Normalize the data set to between min and max?",
+        help="Export only part of the map: x offset, y offset, width and height. (e.g. 0 0 128 128)",
         nargs=4,
         default=None,
     )

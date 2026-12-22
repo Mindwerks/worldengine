@@ -51,6 +51,8 @@ Gui
 
 An experimental (and limited!) GUI is available as a separate project: [https://github.com/Mindwerks/worldengine-gui](https://github.com/Mindwerks/worldengine-gui).
 
+[WorldEngine_UI](https://github.com/Shando/WorldEngine_UI) is another GUI, made by Shando.
+
 Install
 =======
 

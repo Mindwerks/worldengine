@@ -1,12 +1,14 @@
 import os
 import sys
+import tempfile
 import unittest
 
 import pytest
 
 from tests.draw_test import TestBase
 from worldengine import __main__
-from worldengine.cli.main import main
+from worldengine.cli.main import load_world, main
+from worldengine.hdf5_serialization import save_world_to_hdf5
 
 
 class TestCLI(TestBase):
@@ -67,6 +69,18 @@ class TestCLI(TestBase):
             raise e
         # TODO: fill in the rest of the options and their possibilities
         sys.argv = backup_argv
+
+    def test_load_world_detects_format(self):
+        world = load_world(self.world)
+        with tempfile.TemporaryDirectory() as directory:
+            hdf5_filename = os.path.join(directory, "hdf5.world")
+            save_world_to_hdf5(world, hdf5_filename)
+            self.assertEqual(world.name, load_world(hdf5_filename).name)
+
+            text_filename = os.path.join(directory, "text.world")
+            with open(text_filename, "w") as f:
+                f.write("not a world")
+            self.assertRaises(Exception, load_world, text_filename)
 
     @pytest.mark.skipif(sys.platform == "win32", reason="PyPlatec has known stability issues on Windows")
     def test_smoke_full(self):
