@@ -10,6 +10,7 @@ Unreleased
 * Worlds can be exported to STL for 3D printing (#234).
 * Verbose mode now shows the time taken by every simulation (#64).
 * "python -m worldengine" works again.
+* The --bw option no longer crashes.
 
 Version 0.21
 
