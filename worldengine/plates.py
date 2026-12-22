@@ -84,6 +84,8 @@ def world_from_heightmap(
     if elevation.max() <= ocean_level:
         raise ValueError(f"The heightmap has no land above ocean level {ocean_level}")
     height, width = elevation.shape
+    if min(height, width) < 2:
+        raise ValueError("The heightmap has to be at least 2 pixels wide and high")
     world = World(name, Size(width, height), seed, GenerationParameters(0, ocean_level, step), **climate_settings)
     world.elevation = (numpy.array(elevation, dtype=numpy.float64), None)
     world.plates = numpy.zeros((height, width), dtype=numpy.uint16)

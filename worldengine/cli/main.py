@@ -40,6 +40,19 @@ VERSION = __version__
 OPERATIONS = "world|plates|ancient_map|info|export"
 SEA_COLORS = "blue|brown"
 STEPS = "plates|precipitations|full"
+OUTPUT_FILE_ENDINGS = (
+    ".world",
+    "_ocean.png",
+    "_precipitation.png",
+    "_temperature.png",
+    "_biome.png",
+    "_elevation.png",
+    "_grayscale.png",
+    "_rivers.png",
+    "_scatter.png",
+    "_satellite.png",
+    "_icecaps.png",
+)
 HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
 
 
@@ -80,6 +93,11 @@ def generate_world(
     )
     save_world_and_images(w, output_dir, world_format, black_and_white)
     return w
+
+
+def is_output_file(filename, output_dir, world_name):
+    outputs = [f"{output_dir}/{world_name}{ending}" for ending in OUTPUT_FILE_ENDINGS]
+    return any(os.path.exists(output) and os.path.samefile(filename, output) for output in outputs)
 
 
 def save_world_and_images(w, output_dir, world_format="protobuf", black_and_white=False):
@@ -651,13 +669,8 @@ def main():
         except (OSError, ValueError, png.Error) as e:
             usage(error=f"Unable to use the heightmap: {e}")
         args.height, args.width = heightmap.shape
-        grayscale_filename = f"{args.output_dir}/{world_name}_grayscale.png"
-        if (
-            args.grayscale_heightmap
-            and os.path.exists(grayscale_filename)
-            and os.path.samefile(args.heightmap, grayscale_filename)
-        ):
-            usage(error="--gs would overwrite the heightmap, choose another name or output directory")
+        if is_output_file(args.heightmap, args.output_dir, world_name):
+            usage(error="The heightmap would be overwritten, choose another world name or output directory")
 
     temps = [0.874, 0.765, 0.594, 0.439, 0.366, 0.124]
     if args.temps:
