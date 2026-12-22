@@ -56,8 +56,9 @@ dev = [
     "mypy>=1.7.0",
     "pre-commit>=3.5.0",
     # Documentation
-    "sphinx>=7.2.0",
-    "sphinx-rtd-theme>=2.0.0",
+    # Sphinx releases that allow docutils>=0.23.1 (GHSA-c3cf-rq9c-2hg9) need Python >=3.13
+    "sphinx>=7.2.0; python_version >= '3.13'",
+    "sphinx-rtd-theme>=2.0.0; python_version >= '3.13'",
     # Multi-version testing
     "tox>=4.0.0",
     "tox-uv>=1.0.0",
@@ -118,8 +119,9 @@ dev = [
     "mypy>=1.7.0",
     "pre-commit>=3.5.0",
     # Documentation
-    "sphinx>=7.2.0",
-    "sphinx-rtd-theme>=2.0.0",
+    # Sphinx releases that allow docutils>=0.23.1 (GHSA-c3cf-rq9c-2hg9) need Python >=3.13
+    "sphinx>=7.2.0; python_version >= '3.13'",
+    "sphinx-rtd-theme>=2.0.0; python_version >= '3.13'",
     # Multi-version testing
     "tox>=4.0.0",
     "tox-uv>=1.0.0",
