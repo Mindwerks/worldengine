@@ -188,6 +188,8 @@ def sea_depth(world, sea_level):
 
     min_depth = result.min()
     max_depth = result.max()
+    if min_depth == max_depth:
+        return numpy.zeros_like(result)
     result = (result - min_depth) / (max_depth - min_depth)
 
     return result
