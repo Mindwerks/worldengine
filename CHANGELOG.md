@@ -6,6 +6,7 @@ Unreleased
 * Fixed a crash on startup with protobuf older than 6.33.1.
 * Added --noise-level to control the noise added to the elevation (#100).
 * Added --heightmap to generate a world from your own elevation map (#259).
+* Added a rescale operation to resize a world or zoom in on a part of it (#80, #90).
 * Worlds can be exported to STL for 3D printing (#234).
 * Verbose mode now shows the time taken by every simulation (#64).
 * "python -m worldengine" works again.

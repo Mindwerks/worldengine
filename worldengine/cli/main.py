@@ -24,6 +24,7 @@ from worldengine.draw import (
 from worldengine.imex import export
 from worldengine.model.world import GenerationParameters, Size, World
 from worldengine.plates import generate_plates_simulation, read_heightmap, world_from_heightmap, world_gen
+from worldengine.rescale import rescale_world
 from worldengine.step import Step
 from worldengine.stl import save_world_to_stl
 from worldengine.version import __version__
@@ -37,7 +38,7 @@ except ImportError:
 
 VERSION = __version__
 
-OPERATIONS = "world|plates|ancient_map|info|export"
+OPERATIONS = "world|plates|ancient_map|info|export|rescale"
 SEA_COLORS = "blue|brown"
 STEPS = "plates|precipitations|full"
 OUTPUT_FILE_ENDINGS = (
@@ -582,6 +583,26 @@ def main():
         default=None,
     )
 
+    rescale_options = parser.add_argument_group(
+        "Rescale Options", "These options are only useful in rescale mode, which saves a resized copy of a world"
+    )
+    rescale_options.add_argument(
+        "--rescale-to",
+        dest="rescale_to",
+        type=int,
+        help="Width and height of the new world. (e.g. 1024 1024)",
+        nargs=2,
+        metavar=("W", "H"),
+    )
+    rescale_options.add_argument(
+        "--rescale-subset",
+        dest="rescale_subset",
+        type=int,
+        help="Use only part of the world: x offset, y offset, width and height. (e.g. 0 0 64 64)",
+        nargs=4,
+        metavar=("X", "Y", "W", "H"),
+    )
+
     args = parser.parse_args()
 
     if args.version:
@@ -613,7 +634,7 @@ def main():
     else:
         operation = args.OPERATOR.lower()
 
-    if args.OPERATOR == "info" or args.OPERATOR == "export":
+    if args.OPERATOR in ("info", "export", "rescale"):
         if args.FILE is None:
             parser.print_help()
             usage("For operation info only the filename should be specified")
@@ -839,6 +860,16 @@ def main():
     elif operation == "info":
         world = load_world(args.FILE)
         print_world_info(world)
+    elif operation == "rescale":
+        if not args.rescale_to:
+            usage(error="Specify the size of the new world with --rescale-to")
+        world = load_world(args.FILE)
+        new_name = args.world_name or f"{name_without_directories(world)}_rescaled"
+        try:
+            rescaled = rescale_world(world, new_name, *args.rescale_to, subset=args.rescale_subset)
+        except ValueError as e:
+            usage(error=str(e))
+        save_world_and_images(rescaled, args.output_dir, world_format, args.black_and_white)
     elif operation == "export":
         world = load_world(args.FILE)
         print_world_info(world)
