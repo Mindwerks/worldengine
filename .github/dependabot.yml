@@ -10,6 +10,9 @@ updates:
       python-security:
         applies-to: security-updates
         patterns: ["*"]
+    ignore:
+      - dependency-name: numpy
+        versions: [">=2.5"] # needs Python 3.12, drop this together with Python 3.11
 
   - package-ecosystem: github-actions
     directory: /

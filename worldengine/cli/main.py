@@ -24,6 +24,7 @@ from worldengine.imex import export
 from worldengine.model.world import GenerationParameters, Size, World
 from worldengine.plates import generate_plates_simulation, world_gen
 from worldengine.step import Step
+from worldengine.stl import save_world_to_stl
 from worldengine.version import __version__
 
 try:
@@ -58,6 +59,7 @@ def generate_world(
     fade_borders=True,
     verbose=True,
     black_and_white=False,
+    noise_level=1.0,
 ):
     w = world_gen(
         world_name,
@@ -73,6 +75,7 @@ def generate_world(
         curve_offset=curve_offset,
         fade_borders=fade_borders,
         verbose=verbose,
+        noise_level=noise_level,
     )
 
     print("")  # empty line
@@ -414,6 +417,14 @@ def main():
         default=1.0,
     )
     g_generate.add_argument(
+        "--noise-level",
+        dest="noise_level",
+        type=float,
+        help="strength of the noise added to the elevation, 0 for none [default = %(default)s]",
+        metavar="N",
+        default=1.0,
+    )
+    g_generate.add_argument(
         "--temps",
         dest="temps",
         help="Provide alternate ranges for temperatures. "
@@ -501,7 +512,7 @@ def main():
         "--export-format",
         dest="export_format",
         type=str,
-        help="Export to a specific format such as BMP or PNG. "
+        help="Export to a specific format such as BMP or PNG, or to STL for 3D printing. "
         + "All possible formats: http://www.gdal.org/formats_list.html",
         default="PNG",
         metavar="STR",
@@ -714,6 +725,7 @@ def main():
             fade_borders=args.fade_borders,
             verbose=args.verbose,
             black_and_white=args.black_and_white,
+            noise_level=args.noise_level,
         )
         if args.grayscale_heightmap:
             generate_grayscale_heightmap(world, f"{args.output_dir}/{world_name}_grayscale.png")
@@ -766,6 +778,11 @@ def main():
     elif operation == "export":
         world = load_world(args.FILE)
         print_world_info(world)
+        if args.export_format.lower() == "stl":
+            stl_filename = f"{args.output_dir}/{name_without_directories(world)}.stl"
+            save_world_to_stl(world, stl_filename)
+            print(f"+ 3D model generated in '{stl_filename}'")
+            return
         export(
             world,
             args.export_format,

@@ -6,7 +6,7 @@ import pytest
 
 from tests.draw_test import TestBase
 from worldengine.common import anti_alias
-from worldengine.generation import sea_depth
+from worldengine.generation import add_noise_to_elevation, sea_depth
 from worldengine.model.world import GenerationParameters, Size, World
 from worldengine.plates import Step, center_land, world_gen
 
@@ -27,6 +27,16 @@ class TestGeneration(TestBase):
             return w.layers["ocean"].data.mean()
 
         self.assertLess(ocean_share(0.5), ocean_share(4.0))
+
+    def test_noise_level_scales_noise(self):
+        def noise(noise_level):
+            w = World("Dummy", Size(32, 16), 1, GenerationParameters(0, 1.0, 0))
+            w.elevation = (numpy.zeros((16, 32)), None)
+            add_noise_to_elevation(w, 1, noise_level)
+            return w.layers["elevation"].data
+
+        self.assertTrue((noise(0) == 0).all())
+        numpy.testing.assert_allclose(noise(0.5), noise(1.0) / 2)
 
     @staticmethod
     def _mean_elevation_at_borders(world):

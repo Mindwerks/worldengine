@@ -1,4 +1,6 @@
 import sys
+import time
+from contextlib import contextmanager
 
 import numpy
 
@@ -34,6 +36,13 @@ def set_verbose(value):
 def print_verbose(msg):
     if get_verbose():
         print(msg)
+
+
+@contextmanager
+def print_elapsed_time_if_verbose(step_name):
+    start_time = time.perf_counter()
+    yield
+    print_verbose(f"...{step_name} calculated. Elapsed time {time.perf_counter() - start_time:f} seconds.")
 
 
 class Counter:

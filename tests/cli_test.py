@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,14 @@ class TestCLI(TestBase):
 
     def test__main__(self):
         assert __main__
+
+    def test_runs_as_module_and_as_directory(self):
+        package_dir = os.path.dirname(__main__.__file__)
+        for target in (["-m", "worldengine"], [package_dir]):
+            result = subprocess.run(
+                [sys.executable, *target, "--help"], cwd=os.path.dirname(package_dir), capture_output=True, text=True
+            )
+            self.assertEqual(0, result.returncode, result.stderr)
 
     def test_options(self):
         sys.argv = ["python", "--help"]
