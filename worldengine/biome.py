@@ -3,6 +3,7 @@ This file contains all possible Biome as separate classes.
 """
 
 import re
+from functools import cache
 
 
 def _un_camelize(name):
@@ -268,17 +269,21 @@ class TropicalRainForest(Biome, Jungle):
 # -------------
 
 
-def biome_name_to_index(biome_name):
-    names = sorted(_BiomeMetaclass.biomes.keys())
+@cache
+def _sorted_biome_names():
+    return sorted(_BiomeMetaclass.biomes.keys())
 
-    for i, name in enumerate(names):
-        if name == biome_name:
-            return i
-    raise Exception("Not found")
+
+@cache
+def biome_name_to_index(biome_name):
+    names = _sorted_biome_names()
+    if biome_name not in names:
+        raise Exception("Not found")
+    return names.index(biome_name)
 
 
 def biome_index_to_name(biome_index):
-    names = sorted(_BiomeMetaclass.biomes.keys())
+    names = _sorted_biome_names()
     if not 0 <= biome_index < len(names):
         raise Exception("Not found")
     return names[biome_index]

@@ -1,6 +1,7 @@
 import numpy
 
 from worldengine.common import anti_alias, get_verbose, print_elapsed_time_if_verbose
+from worldengine.compiled import compiled
 from worldengine.model.world import Step
 from worldengine.simplex import snoise2
 from worldengine.simulations.basic import find_threshold_f
@@ -74,29 +75,28 @@ def add_noise_to_elevation(world, seed, noise_level=1.0):
     world.layers["elevation"].data += n * numpy.float32(noise_level)
 
 
-def fill_ocean(elevation, sea_level):  # TODO: Make more use of numpy?
+def fill_ocean(elevation, sea_level):
+    return _fill_ocean(elevation, elevation.dtype.type(sea_level))
+
+
+@compiled
+def _fill_ocean(elevation, sea_level):
     height, width = elevation.shape
-
-    ocean = numpy.zeros(elevation.shape, dtype=bool)
+    ocean = numpy.zeros((height, width), dtype=numpy.bool_)
     to_expand = []
-    for x in range(width):  # handle top and bottom border of the map
-        if elevation[0, x] <= sea_level:
-            to_expand.append((x, 0))
-        if elevation[height - 1, x] <= sea_level:
-            to_expand.append((x, height - 1))
-    for y in range(height):  # handle left- and rightmost border of the map
-        if elevation[y, 0] <= sea_level:
-            to_expand.append((0, y))
-        if elevation[y, width - 1] <= sea_level:
-            to_expand.append((width - 1, y))
-    for t in to_expand:
-        tx, ty = t
-        if not ocean[ty, tx]:
-            ocean[ty, tx] = True
-            for px, py in _around(tx, ty, width, height):
-                if not ocean[py, px] and elevation[py, px] <= sea_level:
-                    to_expand.append((px, py))
-
+    for y in range(height):
+        for x in range(width):
+            at_border = y == 0 or x == 0 or y == height - 1 or x == width - 1
+            if at_border and elevation[y, x] <= sea_level:
+                ocean[y, x] = True
+                to_expand.append((y, x))
+    while to_expand:
+        y, x = to_expand.pop()
+        for ny in range(max(y - 1, 0), min(y + 2, height)):
+            for nx in range(max(x - 1, 0), min(x + 2, width)):
+                if not ocean[ny, nx] and elevation[ny, nx] <= sea_level:
+                    ocean[ny, nx] = True
+                    to_expand.append((ny, nx))
     return ocean
 
 
@@ -141,48 +141,34 @@ def harmonize_ocean(ocean, elevation, ocean_level):
 # ----
 
 
+@compiled
+def distance_to_land(ocean, max_distance):
+    """0 for land and -1 for anything further away than max_distance"""
+    height, width = ocean.shape
+    distances = numpy.where(ocean, -1, 0)
+    for distance in range(max_distance):
+        for y in range(height):
+            for x in range(width):
+                if distances[y, x] != distance:
+                    continue
+                for ny in range(max(y - 1, 0), min(y + 2, height)):
+                    for nx in range(max(x - 1, 0), min(x + 2, width)):
+                        if distances[ny, nx] == -1:
+                            distances[ny, nx] = distance + 1
+    return distances
+
+
 def sea_depth(world, sea_level):
-    # a dynamic programming approach to gather how far the next land is
-    # from a given coordinate up to a maximum distance of max_radius
-    # result is 0 for land coordinates and -1 for coordinates further than
-    # max_radius away from land
-    # there might be even faster ways but it does the trick
-
-    def next_land_dynamic(ocean, max_radius=5):
-        next_land = numpy.full(ocean.shape, -1, int)
-
-        # non ocean tiles are zero distance away from next land
-        next_land[numpy.logical_not(ocean)] = 0
-
-        height, width = ocean.shape
-
-        for dist in range(max_radius):
-            indices = numpy.transpose(numpy.where(next_land == dist))
-            for y, x in indices:
-                for dy in range(-1, 2):
-                    ny = y + dy
-                    if 0 <= ny < height:
-                        for dx in range(-1, 2):
-                            nx = x + dx
-                            if 0 <= nx < width:
-                                if next_land[ny, nx] == -1:
-                                    next_land[ny, nx] = dist + 1
-        return next_land
-
     # We want to multiply the raw sea_depth by one of these factors
     # depending on the distance from the next land
     # possible TODO: make this a parameter
-    factors = [0.0, 0.3, 0.5, 0.7, 0.9]
+    factors = numpy.array([0.0, 0.3, 0.5, 0.7, 0.9])
 
-    next_land = next_land_dynamic(world.layers["ocean"].data)
+    distances = distance_to_land(world.layers["ocean"].data, len(factors))
 
     result = sea_level - world.layers["elevation"].data
-
-    for y in range(world.height):
-        for x in range(world.width):
-            dist_to_next_land = next_land[y, x]
-            if dist_to_next_land > 0:
-                result[y, x] *= factors[dist_to_next_land - 1]
+    near_land = distances > 0
+    result[near_land] *= factors[distances[near_land] - 1]
 
     result = anti_alias(result, 10)
 
@@ -193,18 +179,6 @@ def sea_depth(world, sea_level):
     result = (result - min_depth) / (max_depth - min_depth)
 
     return result
-
-
-def _around(x, y, width, height):
-    ps = []
-    for dx in range(-1, 2):
-        nx = x + dx
-        if 0 <= nx < width:
-            for dy in range(-1, 2):
-                ny = y + dy
-                if 0 <= ny < height and (dx != 0 or dy != 0):
-                    ps.append((nx, ny))
-    return ps
 
 
 def generate_world(w, step):

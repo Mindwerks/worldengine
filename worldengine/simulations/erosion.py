@@ -3,6 +3,7 @@ import math
 import numpy
 
 import worldengine.astar
+from worldengine.compiled import compiled
 
 # Direction
 NORTH = [0, -1]
@@ -30,20 +31,69 @@ def in_circle(radius, center_x, center_y, x, y):
     return square_dist <= radius**2
 
 
+@compiled
+def _flow_directions(elevation, wrap, directions):
+    """For each cell the index in directions of its lowest neighbour, 0 if none is lower or if it is across the border"""
+    height, width = elevation.shape
+    flow_directions = numpy.zeros((height, width), dtype=numpy.int64)
+    for y in range(height - 1):
+        for x in range(width - 1):
+            lowest_elevation = elevation[y, x]
+            for i in range(1, len(directions)):
+                nx, ny = x + directions[i, 0], y + directions[i, 1]
+                across_border = not (0 <= nx < width and 0 <= ny < height)
+                if across_border and not wrap:
+                    continue
+                neighbour_elevation = elevation[ny % height, nx % width]
+                if neighbour_elevation < lowest_elevation:
+                    lowest_elevation = neighbour_elevation
+                    flow_directions[y, x] = 0 if across_border else i
+    return flow_directions
+
+
+@compiled
+def _river_sources(precipitation, elevation, ocean, mountain_level, water_flow, water_path, directions):
+    height, width = elevation.shape
+    sources = [(0, 0) for _ in range(0)]
+    for y in range(height - 1):
+        for x in range(width - 1):
+            rain_fall = precipitation[y, x]
+            water_flow[y, x] = rain_fall
+            if water_path[y, x] == 0:
+                continue
+            cx, cy = x, y
+            while True:
+                is_mountain = not ocean[cy, cx] and elevation[cy, cx] > mountain_level
+                if is_mountain and water_flow[cy, cx] >= RIVER_TH:
+                    near_other_source = False
+                    for sx, sy in sources:
+                        if (cx - sx) ** 2 + (cy - sy) ** 2 <= 9**2:
+                            near_other_source = True
+                            break
+                    if not near_other_source:
+                        sources.append((cx, cy))
+                    break
+                if water_path[cy, cx] == 0:
+                    break
+                direction = directions[water_path[cy, cx]]
+                cx, cy = cx + direction[0], cy + direction[1]
+                water_flow[cy, cx] += rain_fall
+    return sources
+
+
 class ErosionSimulation:
     def __init__(self):
         self.wrap = True
 
     def execute(self, world, seed):
         water_flow = numpy.zeros((world.height, world.width))
-        water_path = numpy.zeros((world.height, world.width), dtype=int)
         river_list = []
         lake_list = []
         river_map = numpy.zeros((world.height, world.width))
         lake_map = numpy.zeros((world.height, world.width))
 
         # step one: water flow per cell based on rainfall
-        self.find_water_flow(world, water_path)
+        water_path = _flow_directions(world.layers["elevation"].data, self.wrap, numpy.array(DIR_NEIGHBORS_CENTER))
 
         # step two: find river sources (seeds)
         river_sources = self.river_sources(world, water_flow, water_path)
@@ -71,23 +121,6 @@ class ErosionSimulation:
 
         world.rivermap = river_map
         world.lakemap = lake_map
-
-    def find_water_flow(self, world, water_path):
-        """Find the flow direction for each cell in heightmap"""
-
-        # iterate through each cell
-        for x in range(world.width - 1):
-            for y in range(world.height - 1):
-                # search around cell for a direction
-                path = self.find_quick_path([x, y], world)
-                if path:
-                    tx, ty = path
-                    flow_dir = [tx - x, ty - y]
-                    key = 0
-                    for direction in DIR_NEIGHBORS_CENTER:
-                        if direction == flow_dir:
-                            water_path[y, x] = key
-                        key += 1
 
     def find_quick_path(self, river, world):
         # Water flows based on cost, seeking the highest elevation difference
@@ -124,7 +157,6 @@ class ErosionSimulation:
     @staticmethod
     def river_sources(world, water_flow, water_path):
         """Find places on map where sources of river can be found"""
-        river_source_list = []
 
         # Using the wind and rainfall data, create river 'seeds' by
         #     flowing rainfall along paths until a 'flow' threshold is reached
@@ -137,40 +169,16 @@ class ErosionSimulation:
         #     we mark them as rivers. While looking, the cells with no
         #     out-going flow, above water flow threshold and are still
         #     above sea level are marked as 'sources'.
-        for y in range(0, world.height - 1):
-            for x in range(0, world.width - 1):
-                rain_fall = world.layers["precipitation"].data[y, x]
-                water_flow[y, x] = rain_fall
-
-                if water_path[y, x] == 0:
-                    continue  # ignore cells without flow direction
-                cx, cy = x, y  # begin with starting location
-                neighbour_seed_found = False
-                # follow flow path to where it may lead
-                while not neighbour_seed_found:
-                    # have we found a seed?
-                    if world.is_mountain((cx, cy)) and water_flow[cy, cx] >= RIVER_TH:
-                        # try not to create seeds around other seeds
-                        for seed in river_source_list:
-                            sx, sy = seed
-                            if in_circle(9, cx, cy, sx, sy):
-                                neighbour_seed_found = True
-                        if neighbour_seed_found:
-                            break  # we do not want seeds for neighbors
-
-                        river_source_list.append([cx, cy])  # river seed
-                        break
-
-                    # no path means dead end...
-                    if water_path[cy, cx] == 0:
-                        break  # break out of loop
-
-                    # follow path, add water flow from previous cell
-                    dx, dy = DIR_NEIGHBORS_CENTER[water_path[cy, cx]]
-                    nx, ny = cx + dx, cy + dy  # calculate next cell
-                    water_flow[ny, nx] += rain_fall
-                    cx, cy = nx, ny  # set current cell to next cell
-        return river_source_list
+        sources = _river_sources(
+            world.layers["precipitation"].data,
+            world.layers["elevation"].data,
+            world.layers["ocean"].data,
+            world.get_mountain_level(),
+            water_flow,
+            water_path,
+            numpy.array(DIR_NEIGHBORS_CENTER),
+        )
+        return [list(source) for source in sources]
 
     def river_flow(self, source, world, river_list, lake_list):
         """simulate fluid dynamics by using starting point and flowing to the
