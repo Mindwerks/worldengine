@@ -4,6 +4,7 @@ import sys
 from argparse import ArgumentParser
 
 import numpy
+import png
 
 import worldengine.generation as geo
 from worldengine.common import get_verbose, print_verbose, set_verbose
@@ -22,7 +23,7 @@ from worldengine.draw import (
 )
 from worldengine.imex import export
 from worldengine.model.world import GenerationParameters, Size, World
-from worldengine.plates import generate_plates_simulation, world_gen
+from worldengine.plates import generate_plates_simulation, read_heightmap, world_from_heightmap, world_gen
 from worldengine.step import Step
 from worldengine.stl import save_world_to_stl
 from worldengine.version import __version__
@@ -77,6 +78,13 @@ def generate_world(
         verbose=verbose,
         noise_level=noise_level,
     )
+    save_world_and_images(w, output_dir, world_format, black_and_white)
+    return w
+
+
+def save_world_and_images(w, output_dir, world_format="protobuf", black_and_white=False):
+    world_name = w.name
+    step = w.step
 
     print("")  # empty line
     print("Producing ouput:")
@@ -116,7 +124,6 @@ def generate_world(
     sea_level = w.sea_level()
     draw_simple_elevation_on_file(w, filename, sea_level=sea_level)
     print(f"* elevation image generated in '{filename}'")
-    return w
 
 
 def generate_grayscale_heightmap(world, filename):
@@ -417,6 +424,13 @@ def main():
         default=1.0,
     )
     g_generate.add_argument(
+        "--heightmap",
+        dest="heightmap",
+        help="grayscale PNG to use as elevation instead of simulating plates. "
+        + "Black is elevation 0 and white is 10, see --ocean_level",
+        metavar="FILE",
+    )
+    g_generate.add_argument(
         "--noise-level",
         dest="noise_level",
         type=float,
@@ -628,6 +642,16 @@ def main():
     if args.gv <= 0:
         usage(error="Gamma value must be greater than 0")
 
+    heightmap = None
+    if args.heightmap:
+        if operation != "world":
+            usage(error="A heightmap can be used only during world generation")
+        try:
+            heightmap = read_heightmap(args.heightmap)
+        except (OSError, ValueError, png.Error) as e:
+            usage(error=f"Unable to use the heightmap: {e}")
+        args.height, args.width = heightmap.shape
+
     temps = [0.874, 0.765, 0.594, 0.439, 0.366, 0.124]
     if args.temps:
         temps = args.temps.split("/")
@@ -656,7 +680,10 @@ def main():
         print(f" name                 : {world_name}")
         print(" width                : %i" % args.width)
         print(" height               : %i" % args.height)
-        print(" number of plates     : %i" % args.number_of_plates)
+        if args.heightmap:
+            print(f" heightmap            : {args.heightmap}")
+        else:
+            print(" number of plates     : %i" % args.number_of_plates)
         print(f" world format         : {world_format}")
         print(f" black and white maps : {args.black_and_white}")
         print(f" step                 : {step.name}")
@@ -708,25 +735,42 @@ def main():
         print("")  # empty line
         print("starting (it could take a few minutes) ...")
 
-        world = generate_world(
-            world_name,
-            args.width,
-            args.height,
-            seed,
-            args.number_of_plates,
-            args.output_dir,
-            step,
-            args.ocean_level,
-            temps,
-            humids,
-            world_format,
-            gamma_curve=args.gv,
-            curve_offset=args.go,
-            fade_borders=args.fade_borders,
-            verbose=args.verbose,
-            black_and_white=args.black_and_white,
-            noise_level=args.noise_level,
-        )
+        if heightmap is not None:
+            try:
+                world = world_from_heightmap(
+                    world_name,
+                    heightmap,
+                    seed,
+                    args.ocean_level,
+                    step,
+                    temps=temps,
+                    humids=humids,
+                    gamma_curve=args.gv,
+                    curve_offset=args.go,
+                )
+            except ValueError as e:
+                usage(error=str(e))
+            save_world_and_images(world, args.output_dir, world_format, args.black_and_white)
+        else:
+            world = generate_world(
+                world_name,
+                args.width,
+                args.height,
+                seed,
+                args.number_of_plates,
+                args.output_dir,
+                step,
+                args.ocean_level,
+                temps,
+                humids,
+                world_format,
+                gamma_curve=args.gv,
+                curve_offset=args.go,
+                fade_borders=args.fade_borders,
+                verbose=args.verbose,
+                black_and_white=args.black_and_white,
+                noise_level=args.noise_level,
+            )
         if args.grayscale_heightmap:
             generate_grayscale_heightmap(world, f"{args.output_dir}/{world_name}_grayscale.png")
         if args.rivers_map:
