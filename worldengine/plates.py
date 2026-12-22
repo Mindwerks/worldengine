@@ -5,6 +5,7 @@ import time
 
 import numpy
 import platec
+import png
 
 from worldengine.generation import (
     Step,
@@ -56,6 +57,38 @@ def generate_plates_simulation(
         elapsed_time = time.time() - start_time
         print("...plates.generate_plates_simulation() complete. " + "Elapsed time " + str(elapsed_time) + " seconds.")
     return hm, pm
+
+
+HEIGHTMAP_WHITE_ELEVATION = 10.0
+
+
+def read_heightmap(filename):
+    """Black becomes elevation 0 and white HEIGHTMAP_WHITE_ELEVATION, whatever the bit depth"""
+    with open(filename, "rb") as f:
+        width, height, rows, info = png.Reader(file=f).asDirect()
+        if not info["greyscale"]:
+            raise ValueError(f"The heightmap has to be a grayscale PNG: {filename}")
+        pixels = numpy.array([list(row) for row in rows], dtype=numpy.float64)
+    gray = pixels.reshape(height, width, info["planes"])[:, :, 0]
+    return gray / (2 ** info["bitdepth"] - 1) * HEIGHTMAP_WHITE_ELEVATION
+
+
+def world_from_heightmap(
+    name,
+    elevation,
+    seed,
+    ocean_level=1.0,
+    step=Step.full(),
+    **climate_settings,
+):
+    if elevation.max() <= ocean_level:
+        raise ValueError(f"The heightmap has no land above ocean level {ocean_level}")
+    height, width = elevation.shape
+    world = World(name, Size(width, height), seed, GenerationParameters(0, ocean_level, step), **climate_settings)
+    world.elevation = (numpy.array(elevation, dtype=numpy.float64), None)
+    world.plates = numpy.zeros((height, width), dtype=numpy.uint16)
+    initialize_ocean_and_thresholds(world, ocean_level)
+    return generate_world(world, step)
 
 
 def _plates_simulation(
