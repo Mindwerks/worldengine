@@ -1,4 +1,6 @@
+import filecmp
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -7,7 +9,9 @@ from unittest import mock
 import numpy
 import png
 
-from worldengine.cli.main import main
+from worldengine.cli.main import OUTPUT_FILE_ENDINGS, main
+from worldengine.draw import get_normalized_elevation_array
+from worldengine.image_io import PNGWriter
 from worldengine.model.world import World
 from worldengine.plates import read_heightmap, world_from_heightmap
 
@@ -61,13 +65,30 @@ class TestHeightmap(unittest.TestCase):
 
     def test_heightmap_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
-            source = os.path.join(directory, "mine_grayscale.png")
-            self._write_grayscale(source, [[0, 100], [200, 250]])
-            with open(source, "rb") as f:
-                original = f.read()
-            self.assertRaises(SystemExit, self._cli, "--heightmap", source, "-n", "mine", "-o", directory, "--gs")
-            with open(source, "rb") as f:
-                self.assertEqual(original, f.read())
+            everything = ("--gs", "-r", "--scatter", "--sat", "--ice")
+            island = numpy.zeros((32, 32), dtype=int)
+            island[8:24, 8:24] = numpy.arange(100, 356).reshape(16, 16) // 2
+            source = os.path.join(directory, "source.png")
+            self._write_grayscale(source, island.tolist())
+            self._cli("--heightmap", source, "-n", "mine", "-o", directory, *everything)
+            outputs = sorted(set(os.listdir(directory)) - {"source.png"})
+            self.assertEqual(sorted(f"mine{ending}" for ending in OUTPUT_FILE_ENDINGS), outputs)
+
+            for output in outputs:
+                target = os.path.join(directory, output)
+                shutil.copy(source, target)
+                self.assertRaises(SystemExit, self._cli, "--heightmap", target, "-n", "mine", "-o", directory)
+                self.assertTrue(filecmp.cmp(source, target, shallow=False), output)
+
+    def test_flat_land_has_defined_colors(self):
+        world = world_from_heightmap("flat", numpy.full((16, 16), 5.0), 1)
+        self.assertTrue((get_normalized_elevation_array(world) == 128).all())
+        self.assertTrue((PNGWriter.grayscale_from_array(world.elevation, scale_to_range=True).array == 0).all())
+        for name in ("precipitation", "temperature", "humidity"):
+            self.assertTrue(numpy.isfinite(world.layers[name].data).all(), name)
+
+    def test_single_pixel_heightmap_is_refused(self):
+        self.assertRaises(ValueError, world_from_heightmap, "tiny", numpy.array([[5.0]]), 1)
 
     def test_heightmap_without_land_is_refused(self):
         self.assertRaises(ValueError, world_from_heightmap, "Sea", numpy.zeros((16, 16)), 1)

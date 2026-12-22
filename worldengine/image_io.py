@@ -158,7 +158,7 @@ class PNGWriter:
         if scale_to_range:
             amax = array.max()
             amin = array.min()
-            _array = (2**channel_bitdepth - 1) * (array - amin) / (amax - amin)
+            _array = (2**channel_bitdepth - 1) * (array - amin) / ((amax - amin) or 1)
         else:
             _array = array
         _array = numpy.rint(_array).astype(dtype=PNGWriter.get_dtype(channel_bitdepth))  # proper rounding

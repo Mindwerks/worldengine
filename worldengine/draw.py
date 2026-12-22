@@ -244,12 +244,12 @@ def get_normalized_elevation_array(world):
     mask = numpy.ma.array(e, mask=ocean)  # only land
     min_elev_land = mask.min()
     max_elev_land = mask.max()
-    elev_delta_land = max_elev_land - min_elev_land
+    elev_delta_land = (max_elev_land - min_elev_land) or 1.0  # flat land
 
     mask = numpy.ma.array(e, mask=numpy.logical_not(ocean))  # only ocean
     min_elev_sea = mask.min()
     max_elev_sea = mask.max()
-    elev_delta_sea = max_elev_sea - min_elev_sea
+    elev_delta_sea = (max_elev_sea - min_elev_sea) or 1.0  # flat sea floor
 
     c = numpy.empty(e.shape, dtype=numpy.float64)
     c[numpy.invert(ocean)] = (e[numpy.invert(ocean)] - min_elev_land) * 127 / elev_delta_land + 128
@@ -506,7 +506,7 @@ def draw_elevation(world, shadow, target):
 
     min_elev = mask.min()
     max_elev = mask.max()
-    elev_delta = max_elev - min_elev
+    elev_delta = (max_elev - min_elev) or 1.0  # flat land
 
     for y in range(height):
         for x in range(width):
