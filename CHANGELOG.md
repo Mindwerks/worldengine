@@ -1,3 +1,12 @@
+Version 0.21
+
+* Dropped support for Python 3.9 and 3.10, Python 3.11 or newer is now required.
+* Replaced the noise C extension with a numpy implementation, worlds generated from an existing seed stay the same.
+* Exporting without GDAL installed now shows a helpful error message instead of crashing (#276).
+* PNGReader now closes its file after reading.
+* The Docker image no longer includes the development tools.
+* Building the manual requires Python 3.13 or newer.
+
 Version 0.20
 
 * Calculation of sea depth is now faster.
