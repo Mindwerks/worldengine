@@ -19,7 +19,7 @@ from worldengine.draw import (
     elevation_color,
 )
 from worldengine.image_io import PNGReader, PNGWriter
-from worldengine.model.world import World
+from worldengine.model.world import GenerationParameters, Size, World
 
 
 class TestBase(unittest.TestCase):
@@ -103,6 +103,19 @@ class TestDraw(TestBase):
             # self.assertAlmostEqual(ga, gc, 5, "value %f, green, high, from %f to %f" % (v, ga, gc))
             # self.assertAlmostEqual(ba, bb, 5, "value %f, blue, low, from %f to %f" % (v, ba, bb))
             # self.assertAlmostEqual(ba, bc, 5, "value %f, blue, high, from %f to %f" % (v, ba, bc))
+
+    def test_simple_elevation_shows_land_and_sea_for_any_sea_level(self):
+        ocean = numpy.zeros((4, 12), dtype=bool)
+        ocean[:, :6] = True
+        for sea_level in (0.5, 1.0, 4.0):
+            w = World("Coast", Size(12, 4), 0, GenerationParameters(0, sea_level, 0))
+            w.ocean = ocean
+            w.elevation = (numpy.tile(sea_level + numpy.arange(12) / 10.0 - 0.55, (4, 1)), None)
+            target = PNGWriter.rgba_from_dimensions(12, 4, "dummy.png")
+            draw_simple_elevation(w, sea_level, target)
+            red, green, blue = target.array[0, :, 0], target.array[0, :, 1], target.array[0, :, 2]
+            self.assertTrue((blue[:5] > green[:5]).all(), f"sea at {sea_level}")
+            self.assertTrue((blue[6:] <= numpy.maximum(red, green)[6:]).all(), f"land at {sea_level}")
 
     def test_draw_simple_elevation(self):
         w = World.open_protobuf("%s/seed_28070.world" % self.tests_data_dir)

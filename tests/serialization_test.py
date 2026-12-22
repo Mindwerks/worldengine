@@ -65,6 +65,8 @@ class TestSerialization(unittest.TestCase):
             for layer in w.layers.keys():
                 self.assertEqual(w.layers[layer], unserialized.layers[layer], "Comparing %s" % layer)
             self.assertTrue(_equal(w.ocean_level, unserialized.ocean_level))
+            self.assertIs(int, type(unserialized.width))
+            self.assertIs(int, type(unserialized.height))
             self.assertEqual(w.seed, unserialized.seed)
             self.assertEqual(w.n_plates, unserialized.n_plates)
             self.assertEqual(w.step, unserialized.step)
