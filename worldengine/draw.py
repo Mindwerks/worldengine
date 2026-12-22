@@ -338,14 +338,14 @@ def draw_simple_elevation(world, sea_level, target):
 
     min_elev_land = mask_land.min()
     max_elev_land = mask_land.max()
-    elev_delta_land = (max_elev_land - min_elev_land) / 11.0
+    elev_delta_land = ((max_elev_land - min_elev_land) / 11.0) or 1.0  # flat land
 
     if has_ocean:
         land = numpy.logical_not(world.layers["ocean"].data)
         mask_ocean = numpy.ma.array(e, mask=land)  # only ocean
         min_elev_sea = mask_ocean.min()
         max_elev_sea = mask_ocean.max()
-        elev_delta_sea = max_elev_sea - min_elev_sea
+        elev_delta_sea = (max_elev_sea - min_elev_sea) or 1.0  # flat sea floor
 
         c[world.layers["ocean"].data] = (e[world.layers["ocean"].data] - min_elev_sea) / elev_delta_sea
         c[land] = ((e[land] - min_elev_land) / elev_delta_land) + 1

@@ -651,6 +651,13 @@ def main():
         except (OSError, ValueError, png.Error) as e:
             usage(error=f"Unable to use the heightmap: {e}")
         args.height, args.width = heightmap.shape
+        grayscale_filename = f"{args.output_dir}/{world_name}_grayscale.png"
+        if (
+            args.grayscale_heightmap
+            and os.path.exists(grayscale_filename)
+            and os.path.samefile(args.heightmap, grayscale_filename)
+        ):
+            usage(error="--gs would overwrite the heightmap, choose another name or output directory")
 
     temps = [0.874, 0.765, 0.594, 0.439, 0.366, 0.124]
     if args.temps:
