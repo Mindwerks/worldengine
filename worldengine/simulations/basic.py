@@ -58,8 +58,10 @@ def find_threshold_f(map_data, land_perc, ocean=None, max=1000.0, mindist=0.005)
             )
         mask = numpy.ma.array(mask, mask=ocean, keep_mask=True)
 
+    values = mask.compressed()
+
     def count(e):
-        return numpy.ma.masked_less_equal(mask, e).count()
+        return values.size - numpy.count_nonzero(values <= e)
 
     def search(a, b, desired):
         if a == b:
@@ -80,6 +82,6 @@ def find_threshold_f(map_data, land_perc, ocean=None, max=1000.0, mindist=0.005)
         else:
             return search(a, m, desired)
 
-    all_land = mask.count()
+    all_land = values.size
     desired_land = all_land * land_perc
     return search(-1 * max, max, desired_land)

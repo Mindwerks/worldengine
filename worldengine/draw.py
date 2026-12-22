@@ -1,5 +1,6 @@
 import numpy
 
+from worldengine.compiled import compiled
 from worldengine.drawing_functions import draw_ancientmap, draw_rivers_on_image
 from worldengine.image_io import PNGWriter
 
@@ -147,6 +148,7 @@ _biome_satellite_colors = {
 # ----------------
 
 
+@compiled
 def _elevation_color(elevation, sea_level=1.0):
     """
     Calculate color based on elevation
@@ -170,12 +172,12 @@ def _elevation_color(elevation, sea_level=1.0):
         elif elevation < 1.5 * color_step:
             return 2 * (elevation - 1.0 * color_step) / color_step, 1.0, 0.0
         elif elevation < 2.0 * color_step:
-            return 1.0, 1.0 - (elevation - 1.5 * color_step) / color_step, 0
+            return 1.0, 1.0 - (elevation - 1.5 * color_step) / color_step, 0.0
         elif elevation < 3.0 * color_step:
             return (
                 1.0 - 0.5 * (elevation - 2.0 * color_step) / color_step,
                 0.5 - 0.25 * (elevation - 2.0 * color_step) / color_step,
-                0,
+                0.0,
             )
         elif elevation < 5.0 * color_step:
             return (
@@ -193,9 +195,10 @@ def _elevation_color(elevation, sea_level=1.0):
             elevation -= 8.0 * color_step
             while elevation > 2.0 * color_step:
                 elevation -= 2.0 * color_step
-            return 1, 1 - elevation / 4.0, 1
+            return 1.0, 1 - elevation / 4.0, 1.0
 
 
+@compiled
 def _sature_color(color):
     r, g, b = color
     if r < 0:
@@ -213,25 +216,48 @@ def _sature_color(color):
     return r, g, b
 
 
+@compiled
 def elevation_color(elevation, sea_level=1.0):
     return _sature_color(_elevation_color(elevation, sea_level))
 
 
-def add_colors(*args):
-    """Do some *args magic to return a tuple, which has the sums of all tuples in *args"""
-    # Adapted from an answer here: http://stackoverflow.com/questions/14180866/sum-each-value-in-a-list-of-tuples
-    # Convert to int to avoid overflow issues with uint8 arrays in NumPy 2.x
-    added = [sum(int(x) if isinstance(x, numpy.integer | numpy.uint8) else x for x in vals) for vals in zip(*args)]
-    return numpy.clip(added, 0, 255)  # restrict to uint8
+@compiled
+def _elevation_colors(elevation, sea_level):
+    height, width = elevation.shape
+    colors = numpy.full((height, width, 4), 255, dtype=numpy.uint8)
+    for y in range(height):
+        for x in range(width):
+            r, g, b = elevation_color(elevation[y, x], sea_level)
+            colors[y, x, 0] = int(r * 255)
+            colors[y, x, 1] = int(g * 255)
+            colors[y, x, 2] = int(b * 255)
+    return colors
 
 
-def average_colors(c1, c2):
-    """Average the values of two colors together"""
-    r = int((c1[0] + c2[0]) / 2)
-    g = int((c1[1] + c2[1]) / 2)
-    b = int((c1[2] + c2[2]) / 2)
+def _paint(target, colors, where=None):
+    """colors has the RGBA values for every pixel, a target only needs to have set_pixel"""
+    if where is None:
+        where = numpy.ones(colors.shape[:2], dtype=bool)
+    if isinstance(target, PNGWriter):
+        target.array[where] = colors[where]
+        return
+    for y, x in numpy.argwhere(where).tolist():
+        target.set_pixel(x, y, tuple(colors[y, x].tolist()))
 
-    return (r, g, b)
+
+def _opaque(rgb):
+    return numpy.concatenate([rgb, numpy.full((*rgb.shape[:-1], 1), 255, dtype=rgb.dtype)], axis=-1)
+
+
+def _opaque_gray(values):
+    return _opaque(numpy.stack([values] * 3, axis=-1))
+
+
+def _biome_rgb(world, colors_by_biome):
+    index_by_biome = {biome: i for i, biome in enumerate(colors_by_biome)}
+    biome = world.layers["biome"].data
+    indices = numpy.array([index_by_biome[name] for name in biome.ravel().tolist()]).reshape(biome.shape)
+    return numpy.array(list(colors_by_biome.values()))[indices]
 
 
 def get_normalized_elevation_array(world):
@@ -259,7 +285,7 @@ def get_normalized_elevation_array(world):
     return c
 
 
-def get_biome_color_based_on_elevation(world, elev, x, y, rng):
+def _satellite_rgb(world, elevation, rng):
     """This is the "business logic" for determining the base biome color in satellite view.
     This includes generating some "noise" at each spot in a pixel's rgb value, potentially
     modifying the noise based on elevation, and finally incorporating this with the base biome color.
@@ -274,49 +300,52 @@ def get_biome_color_based_on_elevation(world, elev, x, y, rng):
 
     Finally, the noise plus the biome color are added and returned.
 
+    elevation has to be normalized to values between 0 and 255
     rng refers to an instance of a random number generator used to draw the random samples needed by this function.
     """
-    v = world.biome_at((x, y)).name()
-    biome_color = _biome_satellite_colors[v]
+    land = numpy.invert(world.layers["ocean"].data)
+    colors = _biome_rgb(world, _biome_satellite_colors)
 
-    # Default is no noise - will be overwritten if this tile is land
-    noise = (0, 0, 0)
+    noise = numpy.zeros(colors.shape, dtype=int)
+    noise[land] = rng.randint(-NOISE_RANGE, NOISE_RANGE, size=(numpy.count_nonzero(land), 3))
 
-    if world.is_land((x, y)):
-        ## Generate some random noise to apply to this pixel
-        #  There is noise for each element of the rgb value
-        #  This noise will be further modified by the height of this tile
+    upper_limit = numpy.inf
+    for lower_limit, noise_modifier in (
+        (HIGH_MOUNTAIN_ELEV, HIGH_MOUNTAIN_NOISE_MODIFIER),
+        (MOUNTAIN_ELEV, MOUNTAIN_NOISE_MODIFIER),
+        (HIGH_HILL_ELEV, HIGH_HILL_NOISE_MODIFIER),
+        (HILL_ELEV, HILL_NOISE_MODIFIER),
+    ):
+        tiles = land & (elevation > lower_limit) & (elevation <= upper_limit)
+        noise[tiles] = numpy.clip(noise[tiles] + noise_modifier, 0, 255)
+        upper_limit = lower_limit
 
-        noise = rng.randint(-NOISE_RANGE, NOISE_RANGE, size=3)  # draw three random numbers at once
-
-        ####### Case 1 - elevation is very high ########
-        if elev > HIGH_MOUNTAIN_ELEV:
-            # Modify the noise to make the area slightly brighter to simulate snow-topped mountains.
-            noise = add_colors(noise, HIGH_MOUNTAIN_NOISE_MODIFIER)
-            # Average the biome's color with the MOUNTAIN_COLOR to tint the terrain
-            biome_color = average_colors(biome_color, MOUNTAIN_COLOR)
-
-        ####### Case 2 - elevation is high ########
-        elif elev > MOUNTAIN_ELEV:
-            # Modify the noise to make this tile slightly darker, especially draining the green
-            noise = add_colors(noise, MOUNTAIN_NOISE_MODIFIER)
-            # Average the biome's color with the MOUNTAIN_COLOR to tint the terrain
-            biome_color = average_colors(biome_color, MOUNTAIN_COLOR)
-
-        ####### Case 3 - elevation is somewhat high ########
-        elif elev > HIGH_HILL_ELEV:
-            noise = add_colors(noise, HIGH_HILL_NOISE_MODIFIER)
-
-        ####### Case 4 - elevation is a little bit high ########
-        elif elev > HILL_ELEV:
-            noise = add_colors(noise, HILL_NOISE_MODIFIER)
+    # tint the terrain of mountains
+    mountains = land & (elevation > MOUNTAIN_ELEV)
+    colors[mountains] = (colors[mountains] + MOUNTAIN_COLOR) // 2
 
     # There is also a minor base modifier to the pixel's rgb value based on height
-    modification_amount = int(elev / BASE_ELEVATION_INTENSITY_MODIFIER)
-    base_elevation_modifier = (modification_amount, modification_amount, modification_amount)
+    base_elevation_modifier = elevation // BASE_ELEVATION_INTENSITY_MODIFIER
+    return numpy.clip(colors + noise + base_elevation_modifier[:, :, numpy.newaxis], 0, 255)
 
-    this_tile_color = add_colors(biome_color, noise, base_elevation_modifier)
-    return this_tile_color
+
+@compiled
+def _smooth(rgb, smooth_mask):
+    """Average each tile with its neighbours, of which the ones above and to the left are smoothed already"""
+    height, width = smooth_mask.shape
+    for y in range(1, height - 1):
+        for x in range(1, width - 1):
+            if not smooth_mask[y, x]:
+                continue
+            for channel in range(3):
+                total = 0
+                count = 0
+                for ny in range(y - 1, y + 2):
+                    for nx in range(x - 1, x + 2):
+                        if smooth_mask[ny, nx]:
+                            total += rgb[ny, nx, channel]
+                            count += 1
+                rgb[y, x, channel] = total // count
 
 
 # ----------------------
@@ -353,29 +382,17 @@ def draw_simple_elevation(world, sea_level, target):
         c = ((e - min_elev_land) / elev_delta_land) + 1
 
     normalized_sea_level = None if sea_level is None else 1.0
-    for y in range(world.height):
-        for x in range(world.width):
-            r, g, b = elevation_color(c[y, x], normalized_sea_level)
-            target.set_pixel(x, y, (int(r * 255), int(g * 255), int(b * 255), 255))
+    _paint(target, _elevation_colors(numpy.ma.getdata(c), normalized_sea_level))
 
 
 def draw_riversmap(world, target):
-    sea_color = (255, 255, 255, 255)
-    land_color = (0, 0, 0, 255)
-
-    for y in range(world.height):
-        for x in range(world.width):
-            target.set_pixel(x, y, sea_color if world.is_ocean((x, y)) else land_color)
+    _paint(target, _opaque_gray(numpy.where(world.layers["ocean"].data, 255, 0)))
 
     draw_rivers_on_image(world, target, factor=1)
 
 
 def draw_grayscale_heightmap(world, target):
-    c = get_normalized_elevation_array(world)
-
-    for y in range(world.height):
-        for x in range(world.width):
-            target.set_pixel(x, y, (c[y, x], c[y, x], c[y, x], 255))
+    _paint(target, _opaque_gray(get_normalized_elevation_array(world)))
 
 
 def draw_satellite(world, target):
@@ -391,108 +408,44 @@ def draw_satellite(world, target):
         world.seed
     )  # create our own random generator; necessary for now to make the tests reproducible, even though it is a bit ugly
 
-    ## The first loop sets each pixel's color based on colors defined in _biome_satellite_colors
-    #  and additional "business logic" defined in get_biome_color_based_on_elevation
-    for y in range(world.height):
-        for x in range(world.width):
-            # Get the normalized elevation at this pixel
-            elev = elevation_mask[y, x]
-
-            # Get a rgb noise value, with some logic to modify it based on the elevation of the tile
-            r, g, b = get_biome_color_based_on_elevation(world, elev, x, y, rng)
-
-            # Set pixel to this color. This initial color will be accessed and modified later when
-            # the map is smoothed and shaded.
-            target.set_pixel(x, y, (r, g, b, 255))
+    land = numpy.invert(world.layers["ocean"].data)
+    rgb = _satellite_rgb(world, elevation_mask, rng)
 
     # Paint frozen areas.
     ice_color_variation = 30  # 0 means perfectly white ice; must be in [0, 255]; only affects R- and G-channel
-    for y in range(world.height):
-        for x in range(world.width):
-            if world.layers["icecap"].data[y, x] > 0.0:
-                smooth_mask[y, x] = True  # smooth the frozen areas, too
-                variation = rng.randint(0, ice_color_variation)
-                target.set_pixel(
-                    x, y, (255 - ice_color_variation + variation, 255 - ice_color_variation + variation, 255, 255)
-                )
+    frozen = world.layers["icecap"].data > 0.0
+    smooth_mask[frozen] = True  # smooth the frozen areas, too
+    variation = rng.randint(0, ice_color_variation, size=numpy.count_nonzero(frozen))
+    rgb[frozen, 0] = rgb[frozen, 1] = 255 - ice_color_variation + variation
+    rgb[frozen, 2] = 255
 
-    # Loop through and average a pixel with its neighbors to smooth transitions between biomes
-    for y in range(1, world.height - 1):
-        for x in range(1, world.width - 1):
-            ## Only smooth land tiles
-            if smooth_mask[y, x]:
-                # Lists to hold the separated rgb values of the neighboring pixels
-                all_r = []
-                all_g = []
-                all_b = []
-
-                # Loop through this pixel and all neighboring pixels
-                for j in range(y - 1, y + 2):
-                    for i in range(x - 1, x + 2):
-                        # Don't include ocean in the smoothing, if this tile happens to border an ocean
-                        if smooth_mask[j, i]:
-                            # Grab each rgb value and append to the list
-                            r, g, b, a = target[j, i]
-                            all_r.append(r)
-                            all_g.append(g)
-                            all_b.append(b)
-
-                # Making sure there is at least one valid tile to be smoothed before we attempt to average the values
-                if all_r:
-                    # Convert to int to avoid overflow with uint8 in NumPy 2.x
-                    avg_r = int(sum(int(v) for v in all_r) / len(all_r))
-                    avg_g = int(sum(int(v) for v in all_g) / len(all_g))
-                    avg_b = int(sum(int(v) for v in all_b) / len(all_b))
-
-                    ## Setting color of the pixel again - this will be once more modified by the shading algorithm
-                    target.set_pixel(x, y, (avg_r, avg_g, avg_b, 255))
+    # smooth transitions between biomes
+    _smooth(rgb, smooth_mask)
 
     ## After smoothing, draw rivers
-    for y in range(world.height):
-        for x in range(world.width):
-            ## Color rivers
-            if world.is_land((x, y)) and (world.layers["river_map"].data[y, x] > 0.0):
-                base_color = target[y, x]
-
-                r, g, b = add_colors(base_color, RIVER_COLOR_CHANGE)
-                target.set_pixel(x, y, (r, g, b, 255))
-
-            ## Color lakes
-            if world.is_land((x, y)) and (world.layers["lake_map"].data[y, x] != 0):
-                base_color = target[y, x]
-
-                r, g, b = add_colors(base_color, LAKE_COLOR_CHANGE)
-                target.set_pixel(x, y, (r, g, b, 255))
+    rivers = land & (world.layers["river_map"].data > 0.0)
+    rgb[rivers] = numpy.clip(rgb[rivers] + RIVER_COLOR_CHANGE, 0, 255)
+    lakes = land & (world.layers["lake_map"].data != 0)
+    rgb[lakes] = numpy.clip(rgb[lakes] + LAKE_COLOR_CHANGE, 0, 255)
 
     # "Shade" the map by sending beams of light west to east, and increasing or decreasing value of pixel based on elevation difference
-    for y in range(SAT_SHADOW_SIZE - 1, world.height - SAT_SHADOW_SIZE - 1):
-        for x in range(SAT_SHADOW_SIZE - 1, world.width - SAT_SHADOW_SIZE - 1):
-            if world.is_land((x, y)):
-                r, g, b, a = target[y, x]
+    # The average height of the previous n tiles, where n is the shadow size, going northwest to southeast
+    elevation = world.layers["elevation"].data
+    avg_prev_elev = numpy.trunc(
+        sum(numpy.roll(elevation, (n, n), axis=(0, 1)) for n in range(1, SAT_SHADOW_SIZE + 1)) / SAT_SHADOW_SIZE
+    )
+    difference = numpy.trunc(elevation - avg_prev_elev).astype(int)
+    shaded = numpy.zeros(land.shape, dtype=bool)
+    inside = slice(SAT_SHADOW_SIZE - 1, -SAT_SHADOW_SIZE - 1)
+    shaded[inside, inside] = land[inside, inside]
 
-                # Build up list of elevations in the previous n tiles, where n is the shadow size.
-                # This goes northwest to southeast
-                prev_elevs = [world.layers["elevation"].data[y - n, x - n] for n in range(1, SAT_SHADOW_SIZE + 1)]
+    # Amplify the difference and add it to the rgb of the tile.
+    # This adds light to tiles higher that the previous average, and shadow
+    # to tiles lower than the previous average
+    light = difference[shaded] * SAT_SHADOW_DISTANCE_MULTIPLIER
+    rgb[shaded] = numpy.clip(rgb[shaded] + light[:, numpy.newaxis], 0, 255)
 
-                # Take the average of the height of the previous n tiles
-                avg_prev_elev = int(sum(prev_elevs) / len(prev_elevs))
-
-                # Find the difference between this tile's elevation, and the average of the previous elevations
-                difference = int(world.layers["elevation"].data[y, x] - avg_prev_elev)
-
-                # Amplify the difference
-                adjusted_difference = difference * SAT_SHADOW_DISTANCE_MULTIPLIER
-
-                # The amplified difference is now translated into the rgb of the tile.
-                # This adds light to tiles higher that the previous average, and shadow
-                # to tiles lower than the previous average
-                # Convert uint8 to int to avoid overflow in NumPy 2.x
-                r = numpy.clip(adjusted_difference + int(r), 0, 255)  # prevent under-/overflows
-                g = numpy.clip(adjusted_difference + int(g), 0, 255)
-                b = numpy.clip(adjusted_difference + int(b), 0, 255)
-
-                # Set the final color for this pixel
-                target.set_pixel(x, y, (r, g, b, 255))
+    _paint(target, _opaque(rgb))
 
 
 def draw_elevation(world, shadow, target):
@@ -532,21 +485,11 @@ def draw_elevation(world, shadow, target):
 
 
 def draw_ocean(ocean, target):
-    height, width = ocean.shape
-
-    for y in range(height):
-        for x in range(width):
-            if ocean[y, x]:
-                target.set_pixel(x, y, (0, 0, 255, 255))
-            else:
-                target.set_pixel(x, y, (0, 255, 255, 255))
+    _paint(target, numpy.where(ocean[:, :, numpy.newaxis], (0, 0, 255, 255), (0, 255, 255, 255)))
 
 
 def draw_precipitation(world, target, black_and_white=False):
     # FIXME we are drawing humidity, not precipitations
-    width = world.width
-    height = world.height
-
     if black_and_white or not world.has_humidity():
         low = world.precipitation.min()
         high = world.precipitation.max()
@@ -555,28 +498,11 @@ def draw_precipitation(world, target, black_and_white=False):
 
         colors = numpy.interp(world.precipitation, [low, high], [floor, ceiling])
         colors = numpy.rint(colors).astype(dtype=numpy.int32)  # proper rounding
-        for y in range(height):
-            for x in range(width):
-                target.set_pixel(x, y, (colors[y, x], colors[y, x], colors[y, x], 255))
+        _paint(target, _opaque_gray(colors))
     else:
-        for y in range(height):
-            for x in range(width):
-                if world.is_humidity_superarid((x, y)):
-                    target.set_pixel(x, y, (0, 32, 32, 255))
-                elif world.is_humidity_perarid((x, y)):
-                    target.set_pixel(x, y, (0, 64, 64, 255))
-                elif world.is_humidity_arid((x, y)):
-                    target.set_pixel(x, y, (0, 96, 96, 255))
-                elif world.is_humidity_semiarid((x, y)):
-                    target.set_pixel(x, y, (0, 128, 128, 255))
-                elif world.is_humidity_subhumid((x, y)):
-                    target.set_pixel(x, y, (0, 160, 160, 255))
-                elif world.is_humidity_humid((x, y)):
-                    target.set_pixel(x, y, (0, 192, 192, 255))
-                elif world.is_humidity_perhumid((x, y)):
-                    target.set_pixel(x, y, (0, 224, 224, 255))
-                elif world.is_humidity_superhumid((x, y)):
-                    target.set_pixel(x, y, (0, 255, 255, 255))
+        zones = world.humidity_zones()
+        colors = numpy.array([(0, min(32 * i, 255), min(32 * i, 255), 255) for i in range(1, 9)])
+        _paint(target, colors[zones], where=zones >= 0)
 
 
 def draw_world(world, target):
@@ -594,9 +520,6 @@ def draw_world(world, target):
 
 
 def draw_temperature_levels(world, target, black_and_white=False):
-    width = world.width
-    height = world.height
-
     if black_and_white:
         low = world.temperature_thresholds()[0][1]
         high = world.temperature_thresholds()[5][1]
@@ -605,39 +528,25 @@ def draw_temperature_levels(world, target, black_and_white=False):
 
         colors = numpy.interp(world.temperature, [low, high], [floor, ceiling])
         colors = numpy.rint(colors).astype(dtype=numpy.int32)  # proper rounding
-        for y in range(height):
-            for x in range(width):
-                target.set_pixel(x, y, (colors[y, x], colors[y, x], colors[y, x], 255))
-
+        _paint(target, _opaque_gray(colors))
     else:
-        for y in range(height):
-            for x in range(width):
-                if world.is_temperature_polar((x, y)):
-                    target.set_pixel(x, y, (0, 0, 255, 255))
-                elif world.is_temperature_alpine((x, y)):
-                    target.set_pixel(x, y, (42, 0, 213, 255))
-                elif world.is_temperature_boreal((x, y)):
-                    target.set_pixel(x, y, (85, 0, 170, 255))
-                elif world.is_temperature_cool((x, y)):
-                    target.set_pixel(x, y, (128, 0, 128, 255))
-                elif world.is_temperature_warm((x, y)):
-                    target.set_pixel(x, y, (170, 0, 85, 255))
-                elif world.is_temperature_subtropical((x, y)):
-                    target.set_pixel(x, y, (213, 0, 42, 255))
-                elif world.is_temperature_tropical((x, y)):
-                    target.set_pixel(x, y, (255, 0, 0, 255))
+        zones = world.temperature_zones()
+        colors = numpy.array(
+            [
+                (0, 0, 255, 255),
+                (42, 0, 213, 255),
+                (85, 0, 170, 255),
+                (128, 0, 128, 255),
+                (170, 0, 85, 255),
+                (213, 0, 42, 255),
+                (255, 0, 0, 255),
+            ]
+        )
+        _paint(target, colors[zones], where=zones >= 0)
 
 
 def draw_biome(world, target):
-    width = world.width
-    height = world.height
-
-    biome = world.layers["biome"].data
-
-    for y in range(height):
-        for x in range(width):
-            v = biome[y, x]
-            target.set_pixel(x, y, _biome_colors[v])
+    _paint(target, _opaque(_biome_rgb(world, _biome_colors)))
 
 
 def draw_scatter_plot(world, size, target):

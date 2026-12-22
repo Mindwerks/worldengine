@@ -8,6 +8,7 @@ Unreleased
 * Added --heightmap to generate a world from your own elevation map (#259).
 * Added a rescale operation to resize a world or zoom in on a part of it (#80, #90).
 * Worlds can be exported to STL for 3D printing (#234).
+* World generation and drawing are faster thanks to Numba, worlds generated from an existing seed stay the same.
 * Verbose mode now shows the time taken by every simulation (#64).
 * "python -m worldengine" works again.
 * The --bw option and "--step precipitations" no longer crash.

@@ -7,6 +7,20 @@ from worldengine.step import Step
 from worldengine.version import __version__
 
 
+def _zones(data, bounds):
+    """Index of the first zone each value is in, zone i goes from bounds[i - 1] up to but excluding bounds[i]"""
+    zones = numpy.full(data.shape, -1, dtype=numpy.int8)
+    lower_and_upper_bounds = list(zip([None, *bounds], [*bounds, None]))
+    for i, (lower, upper) in reversed(list(enumerate(lower_and_upper_bounds))):
+        inside = numpy.ones(data.shape, dtype=bool)
+        if lower is not None:
+            inside &= data >= lower
+        if upper is not None:
+            inside &= data < upper
+        zones[inside] = i
+    return zones
+
+
 class Size:
     def __init__(self, width, height):
         self.width = width
@@ -566,6 +580,10 @@ class World:
         t = self.layers["temperature"].data[y, x]
         return t >= th_min
 
+    def temperature_zones(self):
+        """From 0 for polar to 6 for tropical, -1 for cells without a zone"""
+        return _zones(self.layers["temperature"].data, [value for _, value in self.temperature_thresholds()[:-1]])
+
     def temperature_at(self, pos):
         x, y = pos
         return self.layers["temperature"].data[y, x]
@@ -640,6 +658,11 @@ class World:
         x, y = pos
         t = self.layers["humidity"].data[y, x]
         return t >= th_min
+
+    def humidity_zones(self):
+        """From 0 for superarid to 7 for superhumid, -1 for cells without a zone"""
+        quantiles = self.layers["humidity"].quantiles
+        return _zones(self.layers["humidity"].data, [quantiles[q] for q in ("87", "75", "62", "50", "37", "25", "12")])
 
     #
     # Streams

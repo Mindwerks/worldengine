@@ -1,5 +1,33 @@
 import numpy
 
+from worldengine.compiled import compiled
+
+
+@compiled
+def _freeze(can_freeze, chances, solid_map, surrounding_tile_influence, random_values):
+    """Every tile that freezes makes its neighbours more likely to freeze, solid_map is updated"""
+    height, width = can_freeze.shape
+    frozen = numpy.zeros((height, width), dtype=numpy.bool_)
+    i = 0
+    for y in range(height):
+        for x in range(width):
+            if not can_freeze[y, x]:
+                continue
+            chance = chances[y, x]
+            if 0 < x < width - 1 and 0 < y < height - 1:  # exclude borders
+                solid_neighbours = 0
+                for ny in range(y - 1, y + 2):
+                    for nx in range(x - 1, x + 2):
+                        if solid_map[ny, nx] and (ny != y or nx != x):
+                            solid_neighbours += 1
+                # map amount of tiles to chance-modifier, [-1.0, 1.0]
+                chance += (solid_neighbours / 4 - 1.0) * surrounding_tile_influence
+            if random_values[i] <= chance:  # always freeze for chance >= 1.0, never for <= 0.0
+                solid_map[y, x] = True
+                frozen[y, x] = True
+            i += 1
+    return frozen
+
 
 class IcecapSimulation:
     """This class creates an "ice-map", i.e. a numpy array with positive values
@@ -19,12 +47,6 @@ class IcecapSimulation:
 
     @staticmethod
     def _calculate(world, seed):
-        # Notes on performance:
-        #  -method is run once per generation
-        #  -iterations        : width * height
-        #  -memory consumption: width * height * sizeof(numpy.float) (permanent)
-        #                       width * height * sizeof(numpy.bool) (temporary)
-
         # constants for convenience (or performance)
         ocean = world.layers["ocean"].data
         temperature = world.layers["temperature"].data
@@ -57,37 +79,18 @@ class IcecapSimulation:
         freeze_threshold = (freeze_threshold - temp_min) * max_freeze_percentage
         freeze_chance_threshold = freeze_threshold * (1.0 - freeze_chance_window)
 
-        # local variables
-        icecap = numpy.zeros((world.height, world.width), dtype=float)
         rng = numpy.random.RandomState(seed)  # create our own random generator
 
         # map that is True whenever there is land or (certain) ice around
         solid_map = numpy.logical_or(temperature <= freeze_chance_threshold + temp_min, numpy.logical_not(ocean))
 
-        for y in range(world.height):
-            for x in range(world.width):
-                if world.is_ocean(
-                    (x, y)
-                ):  # or world.river_map[y, x] > 0 or world.lake_map[y, x] > 0 or world.watermap['data'][y, x] > 0:
-                    t = temperature[y, x]
-                    if t - temp_min < freeze_threshold:
-                        # map temperature to freeze-chance (linear interpolation)
-                        chance = numpy.interp(t, [temp_min, freeze_chance_threshold, freeze_threshold], [1.0, 1.0, 0.0])
-                        # *will* freeze for temp_min <= t <= freeze_chance_threshold
-                        # *can* freeze for freeze_chance_threshold < t < freeze_threshold
+        can_freeze = numpy.logical_and(ocean, temperature - temp_min < freeze_threshold)
 
-                        # count number of frozen/solid tiles around this one
-                        if 0 < x < world.width - 1 and 0 < y < world.height - 1:  # exclude borders
-                            surr_tiles = solid_map[y - 1 : y + 2, x - 1 : x + 2]
-                            chance_mod = numpy.count_nonzero(surr_tiles)
-                            chance_mod -= 1 if solid_map[y, x] else 0  # remove center-tile (i.e. the current tile)
+        # map temperature to freeze-chance (linear interpolation)
+        # *will* freeze for temp_min <= t <= freeze_chance_threshold
+        # *can* freeze for freeze_chance_threshold < t < freeze_threshold
+        chances = numpy.interp(temperature, [temp_min, freeze_chance_threshold, freeze_threshold], [1.0, 1.0, 0.0])
 
-                            # map amount of tiles to chance-modifier, [-1.0, 1.0]
-                            chance_mod = numpy.interp(chance_mod, [0, surr_tiles.size - 1], [-1.0, 1.0])
-                            chance += chance_mod * surrounding_tile_influence
-
-                        if rng.rand() <= chance:  # always freeze for chance >= 1.0, never for <= 0.0
-                            solid_map[y, x] = True  # mark tile as frozen
-                            icecap[y, x] = freeze_threshold - (t - temp_min)  # thickness of the ice (arbitrary scale)
-
-        return icecap
+        frozen = _freeze(can_freeze, chances, solid_map, surrounding_tile_influence, rng.rand(can_freeze.sum()))
+        # thickness of the ice (arbitrary scale)
+        return numpy.where(frozen, freeze_threshold - (temperature - temp_min), 0.0)
